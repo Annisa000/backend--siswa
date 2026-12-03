@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState } from "react";
 
-const API_URL = "http://localhost:3000/api/siswa";
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5001/api/siswa";
 
 const formKosong = {
   kode_siswa: "",
@@ -18,14 +18,16 @@ export default function DaftarSiswa() {
   const [kodeEdit, setKodeEdit] = useState("");
   const [cari, setCari] = useState("");
   const [loading, setLoading] = useState(false);
+  const [menyimpan, setMenyimpan] = useState(false);
   const [pesan, setPesan] = useState("");
   const [error, setError] = useState("");
 
-  // Membaca respons backend dengan aman
+  // Membaca respons backend
   const bacaRespons = async (response) => {
     const teks = await response.text();
 
     let hasil = {};
+
     try {
       hasil = teks ? JSON.parse(teks) : {};
     } catch {
@@ -53,10 +55,14 @@ export default function DaftarSiswa() {
       const daftar = Array.isArray(hasil)
         ? hasil
         : Array.isArray(hasil.data)
-          ? hasil.data
-          : Array.isArray(hasil.siswa)
-            ? hasil.siswa
-            : [];
+        ? hasil.data
+        : Array.isArray(hasil.siswa)
+        ? hasil.siswa
+        : null;
+
+      if (!daftar) {
+        throw new Error("Format data dari server tidak valid");
+      }
 
       setSiswa(daftar);
     } catch (err) {
@@ -70,7 +76,7 @@ export default function DaftarSiswa() {
     ambilDataSiswa();
   }, []);
 
-  // Mengubah input
+  // Mengubah isi formulir
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -80,12 +86,13 @@ export default function DaftarSiswa() {
     }));
   };
 
-  // Tambah dan edit siswa
+  // Tambah atau simpan perubahan siswa
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     setPesan("");
     setError("");
+    setMenyimpan(true);
 
     try {
       const url = editMode
@@ -108,17 +115,19 @@ export default function DaftarSiswa() {
           : "Data siswa berhasil ditambahkan!"
       );
 
-      setForm(formKosong);
+      setForm({ ...formKosong });
       setEditMode(false);
       setKodeEdit("");
 
       await ambilDataSiswa();
     } catch (err) {
       setError("Gagal menyimpan data: " + err.message);
+    } finally {
+      setMenyimpan(false);
     }
   };
 
-  // Mengaktifkan edit
+  // Memilih data yang akan diedit
   const handleEdit = (item) => {
     setForm({
       kode_siswa: item.kode_siswa || "",
@@ -130,7 +139,9 @@ export default function DaftarSiswa() {
       jurusan_siswa: item.jurusan_siswa || "",
     });
 
+    // Menyimpan kode lama untuk alamat PUT
     setKodeEdit(item.kode_siswa);
+
     setEditMode(true);
     setPesan("");
     setError("");
@@ -155,28 +166,35 @@ export default function DaftarSiswa() {
     try {
       const response = await fetch(
         `${API_URL}/${encodeURIComponent(kode)}`,
-        { method: "DELETE" }
+        {
+          method: "DELETE",
+        }
       );
 
       await bacaRespons(response);
 
       setPesan("Data siswa berhasil dihapus!");
+
+      if (editMode && kodeEdit === kode) {
+        resetForm();
+      }
+
       await ambilDataSiswa();
     } catch (err) {
       setError("Gagal menghapus data: " + err.message);
     }
   };
 
-  // Reset form
+  // Reset atau batal edit
   const resetForm = () => {
-    setForm(formKosong);
+    setForm({ ...formKosong });
     setEditMode(false);
     setKodeEdit("");
     setPesan("");
     setError("");
   };
 
-  // Pencarian
+  // Pencarian siswa
   const hasilPencarian = siswa.filter((item) => {
     const kata = cari.toLowerCase();
 
@@ -196,9 +214,11 @@ export default function DaftarSiswa() {
           <p className="text-sm font-medium text-blue-200">
             SISTEM INFORMASI SEKOLAH
           </p>
+
           <h1 className="mt-2 text-3xl font-bold">
             Manajemen Data Siswa
           </h1>
+
           <p className="mt-2 text-blue-100">
             Kelola data siswa dengan mudah dan praktis.
           </p>
@@ -220,66 +240,89 @@ export default function DaftarSiswa() {
         {/* STATISTIK */}
         <div className="mb-8 grid gap-5 md:grid-cols-2">
           <div className="rounded-2xl bg-white p-6 shadow-sm">
-            <p className="text-sm text-slate-500">Total Seluruh Siswa</p>
+            <p className="text-sm text-slate-500">
+              Total Seluruh Siswa
+            </p>
+
             <h2 className="mt-2 text-3xl font-bold text-blue-600">
               {siswa.length}
             </h2>
           </div>
 
           <div className="rounded-2xl bg-white p-6 shadow-sm">
-            <p className="text-sm text-slate-500">Hasil Pencarian</p>
+            <p className="text-sm text-slate-500">
+              Hasil Pencarian
+            </p>
+
             <h2 className="mt-2 text-3xl font-bold text-green-600">
               {hasilPencarian.length}
             </h2>
           </div>
         </div>
 
-        {/* FORM */}
+        {/* FORM TAMBAH DAN EDIT */}
         <div className="mb-8 rounded-2xl bg-white p-6 shadow-sm">
           <h2 className="mb-1 text-xl font-bold text-slate-800">
             {editMode ? "Edit Data Siswa" : "Tambah Data Siswa"}
           </h2>
 
           <p className="mb-6 text-sm text-slate-500">
-            Isi informasi siswa pada formulir berikut.
+            {editMode
+              ? "Ubah informasi siswa melalui formulir berikut."
+              : "Isi informasi siswa pada formulir berikut."}
           </p>
+
+          {editMode && (
+            <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800">
+              Mode Edit: Kamu sedang mengubah data siswa.
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             <div className="grid gap-5 md:grid-cols-2">
 
+              {/* KODE SISWA */}
               <div>
                 <label className="mb-2 block text-sm font-semibold">
                   Kode Siswa
                 </label>
+
                 <input
+                  type="text"
                   name="kode_siswa"
                   value={form.kode_siswa}
                   onChange={handleChange}
                   placeholder="Contoh: S001"
                   required
-                  disabled={editMode}
-                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                  maxLength="20"
+                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
+              {/* NAMA SISWA */}
               <div>
                 <label className="mb-2 block text-sm font-semibold">
                   Nama Siswa
                 </label>
+
                 <input
+                  type="text"
                   name="nama_siswa"
                   value={form.nama_siswa}
                   onChange={handleChange}
                   placeholder="Masukkan nama siswa"
                   required
+                  maxLength="100"
                   className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
+              {/* ALAMAT */}
               <div>
                 <label className="mb-2 block text-sm font-semibold">
                   Alamat Siswa
                 </label>
+
                 <textarea
                   name="alamat_siswa"
                   value={form.alamat_siswa}
@@ -290,10 +333,12 @@ export default function DaftarSiswa() {
                 />
               </div>
 
+              {/* TANGGAL LAHIR */}
               <div>
                 <label className="mb-2 block text-sm font-semibold">
                   Tanggal Lahir Siswa
                 </label>
+
                 <input
                   type="date"
                   name="tgl_siswa"
@@ -303,27 +348,37 @@ export default function DaftarSiswa() {
                 />
               </div>
 
+              {/* JURUSAN */}
               <div className="md:col-span-2">
                 <label className="mb-2 block text-sm font-semibold">
                   Jurusan Siswa
                 </label>
+
                 <input
+                  type="text"
                   name="jurusan_siswa"
                   value={form.jurusan_siswa}
                   onChange={handleChange}
                   placeholder="Contoh: RPL, TKJ, AKL"
+                  required
+                  maxLength="100"
                   className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
             </div>
 
+            {/* TOMBOL FORM */}
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={menyimpan}
                 className="rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                {editMode ? "Simpan Perubahan" : "+ Tambah Siswa"}
+                {menyimpan
+                  ? "Menyimpan..."
+                  : editMode
+                  ? "Simpan Perubahan"
+                  : "+ Tambah Siswa"}
               </button>
 
               <button
@@ -331,19 +386,20 @@ export default function DaftarSiswa() {
                 onClick={resetForm}
                 className="rounded-lg border border-slate-300 px-6 py-3 font-semibold text-slate-600 hover:bg-slate-100"
               >
-                Reset Form
+                {editMode ? "Batal Edit" : "Reset Form"}
               </button>
             </div>
           </form>
         </div>
 
-        {/* TABEL */}
+        {/* TABEL SISWA */}
         <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
           <div className="flex flex-col justify-between gap-4 border-b p-6 md:flex-row md:items-center">
             <div>
               <h2 className="text-xl font-bold text-slate-800">
                 Daftar Seluruh Siswa
               </h2>
+
               <p className="mt-1 text-sm text-slate-500">
                 Data siswa dari database sekolah.
               </p>
@@ -351,6 +407,7 @@ export default function DaftarSiswa() {
 
             <div className="flex flex-wrap gap-2">
               <input
+                type="text"
                 value={cari}
                 onChange={(e) => setCari(e.target.value)}
                 placeholder="Cari nama atau kode..."
@@ -397,21 +454,34 @@ export default function DaftarSiswa() {
                   </tr>
                 ) : (
                   hasilPencarian.map((item, index) => (
-                    <tr key={item.kode_siswa} className="hover:bg-slate-50">
+                    <tr
+                      key={item.kode_siswa}
+                      className="hover:bg-slate-50"
+                    >
                       <td className="p-4">{index + 1}</td>
+
                       <td className="p-4 font-semibold text-blue-600">
                         {item.kode_siswa}
                       </td>
+
                       <td className="p-4 font-medium">
                         {item.nama_siswa}
                       </td>
-                      <td className="p-4">{item.alamat_siswa || "-"}</td>
+
+                      <td className="p-4">
+                        {item.alamat_siswa || "-"}
+                      </td>
+
                       <td className="p-4">
                         {item.tgl_siswa
                           ? String(item.tgl_siswa).slice(0, 10)
                           : "-"}
                       </td>
-                      <td className="p-4">{item.jurusan_siswa || "-"}</td>
+
+                      <td className="p-4">
+                        {item.jurusan_siswa || "-"}
+                      </td>
+
                       <td className="p-4">
                         <div className="flex justify-center gap-2">
                           <button
@@ -443,6 +513,7 @@ export default function DaftarSiswa() {
           </div>
         </div>
 
+        {/* FOOTER */}
         <p className="mt-8 text-center text-sm text-slate-400">
           Sistem Informasi Data Siswa © 2026
         </p>
